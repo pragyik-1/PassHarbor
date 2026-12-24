@@ -34,6 +34,7 @@
     resetCustomKinds,
     listVaults,
     setDefaultVault,
+    deleteVault,
     enableKeychain,
     disableKeychain,
     keychainAvailable as checkKeychainAvailable,
@@ -57,6 +58,11 @@
   let vaults = $state<VaultSummary[]>([])
   let defaultBusyId = $state<string | null>(null)
   let createVaultOpen = $state(false)
+  let deleteVaultTarget = $state<VaultSummary | null>(null)
+  let deleteVaultOpen = $state(false)
+  let deleteVaultPassphrase = $state('')
+  let deleteVaultError = $state('')
+  let deleteVaultBusy = $state(false)
 
   let activeVaultId = $state<string | null>(null)
   let keychainSupported = $state(false)
@@ -245,6 +251,72 @@
         message: `Failed to refresh vault list: ${err instanceof Error ? err.message : String(err)}`,
         variant: 'danger',
       })
+    }
+  }
+
+  function openDeleteVault(vault: VaultSummary) {
+    if (deleteVaultBusy) return
+    deleteVaultTarget = vault
+    deleteVaultPassphrase = ''
+    deleteVaultError = ''
+    deleteVaultOpen = true
+  }
+
+  function closeDeleteVault() {
+    if (deleteVaultBusy) return
+    deleteVaultOpen = false
+    deleteVaultTarget = null
+    deleteVaultPassphrase = ''
+    deleteVaultError = ''
+  }
+
+  async function handleDeleteVault(event: SubmitEvent) {
+    event.preventDefault()
+    if (deleteVaultBusy || !deleteVaultTarget) return
+    if (deleteVaultPassphrase.length === 0) {
+      deleteVaultError = "Enter this vault's master passphrase."
+      return
+    }
+
+    const target = deleteVaultTarget
+    const wasActive =
+      activeVaultId !== null ? target.id === activeVaultId : target.name === vaultName
+
+    deleteVaultBusy = true
+    deleteVaultError = ''
+    try {
+      await deleteVault(target.id, deleteVaultPassphrase)
+      deleteVaultPassphrase = ''
+      deleteVaultOpen = false
+      deleteVaultTarget = null
+      toast.show({
+        message: `Deleted vault "${target.name}"`,
+        variant: 'success',
+      })
+      if (wasActive) {
+        await goto('/', { replace: true })
+        return
+      }
+      try {
+        vaults = await listVaults()
+      } catch (err) {
+        toast.show({
+          message: `Vault deleted, but the vault list could not be refreshed: ${err instanceof Error ? err.message : String(err)}`,
+          variant: 'info',
+        })
+      }
+    } catch (err) {
+      if (isVaultLockedError(err)) {
+        void goto('/', { replace: true })
+        return
+      }
+      deleteVaultError = isInvalidMasterKeyError(err)
+        ? 'Incorrect passphrase. Please try again.'
+        : err instanceof Error
+          ? err.message
+          : String(err)
+    } finally {
+      deleteVaultBusy = false
     }
   }
 
@@ -538,7 +610,8 @@
         <Card class="settings-card">
           <div class="vaults-list">
             {#each vaults as v (v.id)}
-              {@const isActive = vaultName === v.name}
+              {@const isActive =
+                activeVaultId !== null ? activeVaultId === v.id : vaultName === v.name}
               <div class="vault-row">
                 <div class="vault-meta-col">
                   <div class="vault-row-header">
@@ -567,6 +640,19 @@
                       Set as default
                     </Button>
                   {/if}
+                  <Button
+                    variant="outline"
+                    color="danger"
+                    size="sm"
+                    disabled={deleteVaultBusy}
+                    aria-label="Delete {v.name} vault"
+                    onclick={() => openDeleteVault(v)}
+                  >
+                    {#snippet icon()}
+                      <TrashIcon size={14} />
+                    {/snippet}
+                    Delete
+                  </Button>
                 </div>
               </div>
             {/each}
@@ -653,6 +739,46 @@
 </div>
 
 <CreateVaultModal bind:open={createVaultOpen} onCreated={handleVaultCreated} />
+
+<Modal
+  bind:open={deleteVaultOpen}
+  title={deleteVaultTarget ? `Delete "${deleteVaultTarget.name}" vault` : 'Delete vault'}
+  size="sm"
+  onClose={closeDeleteVault}
+  closeOnBackdropClick={!deleteVaultBusy}
+>
+  <form id="delete-vault-form" class="fields" onsubmit={handleDeleteVault}>
+    <p class="modal-copy">
+      {#if deleteVaultTarget && (activeVaultId !== null ? deleteVaultTarget.id === activeVaultId : deleteVaultTarget.name === vaultName)}
+        This is the currently active vault. Deleting it will permanently remove its encrypted
+        database and close your session. This cannot be undone.
+      {:else}
+        This will permanently remove this vault's encrypted database and all of its entries. This
+        cannot be undone.
+      {/if}
+      Enter its master passphrase to confirm.
+    </p>
+    <Input
+      type="password"
+      label="Master passphrase"
+      placeholder="Enter vault passphrase"
+      bind:value={deleteVaultPassphrase}
+      disabled={deleteVaultBusy}
+      error={deleteVaultError || undefined}
+    />
+  </form>
+
+  {#snippet footer()}
+    <DialogActions
+      confirmLabel="Delete Vault"
+      submitForm="delete-vault-form"
+      busy={deleteVaultBusy}
+      danger
+      confirmDisabled={deleteVaultPassphrase.length === 0}
+      oncancel={closeDeleteVault}
+    />
+  {/snippet}
+</Modal>
 
 <Modal
   bind:open={enableKeychainOpen}
