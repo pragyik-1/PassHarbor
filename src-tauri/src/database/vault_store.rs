@@ -88,6 +88,50 @@ impl VaultStore {
         Ok(())
     }
 
+    /// Remove a vault's encrypted database, manifest, and stale `last_opened` pointer.
+    ///
+    /// Both the manifest and database must exist before anything is deleted so
+    /// a missing database is reported rather than silently discarded.
+    pub fn remove(&self, id: &str) -> Result<()> {
+        validate_id(id)?;
+        let manifest_path = self.manifest_path(id)?;
+        let db_path = self.db_path(id)?;
+
+        if !manifest_path.exists() {
+            return Err(Error::Database(format!(
+                "Vault manifest is missing: {}",
+                manifest_path.display()
+            )));
+        }
+        if !db_path.exists() {
+            return Err(Error::Database(format!(
+                "Vault database is missing: {}",
+                db_path.display()
+            )));
+        }
+
+        // Remove the database before the manifest so a failed unlink does not
+        // hide an orphaned database file behind a missing manifest.
+        super::Database::remove(&db_path)?;
+        fs::remove_file(&manifest_path)
+            .map_err(|e| Error::Database(format!("Failed to remove vault manifest: {e}")))?;
+
+        if self.last_opened().as_deref() == Some(id) {
+            let last_opened_path = self.root.join(LAST_OPENED_FILE);
+            match fs::remove_file(&last_opened_path) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => {
+                    return Err(Error::Database(format!("Failed to clear last_opened: {e}")));
+                }
+            }
+        }
+
+        sync_dir(&self.root)?;
+
+        Ok(())
+    }
+
     /// The vault designated as default. If no vault has `is_default: true`,
     /// falls back to the vault that was opened last, failing that the oldest known vault.
     pub fn default_vault(&self) -> Result<Option<VaultManifest>> {
@@ -416,6 +460,78 @@ mod tests {
         let (_dir, store) = store();
         assert!(store.db_path("../../evil").is_err());
         assert!(store.db_path("0123456789abcdef").is_ok());
+    }
+
+    #[test]
+    fn removing_a_vault_deletes_database_manifest_and_matching_last_opened() {
+        let (_dir, store) = store();
+        let manifest = create(&store, "To Remove");
+        let db_path = store.db_path(&manifest.id).expect("db path");
+        let manifest_path = store.manifest_path(&manifest.id).expect("manifest path");
+        fs::write(&db_path, b"placeholder").expect("write db");
+        store
+            .set_last_opened(&manifest.id)
+            .expect("set last opened");
+
+        store.remove(&manifest.id).expect("remove");
+
+        assert!(!db_path.exists());
+        assert!(!manifest_path.exists());
+        assert_eq!(store.last_opened(), None);
+        assert!(store.list().expect("list").is_empty());
+    }
+
+    #[test]
+    fn removing_a_vault_preserves_other_last_opened_and_falls_back_default() {
+        let (_dir, store) = store();
+        let mut first = VaultStore::new_manifest("First");
+        first.created_at = 1000;
+        first.is_default = true;
+        store.save(&first).expect("save first");
+        fs::write(store.db_path(&first.id).expect("db path"), b"first").expect("write first db");
+
+        let mut second = VaultStore::new_manifest("Second");
+        second.created_at = 2000;
+        store.save(&second).expect("save second");
+        fs::write(store.db_path(&second.id).expect("db path"), b"second").expect("write second db");
+        store.set_last_opened(&second.id).expect("set last opened");
+
+        store.remove(&first.id).expect("remove default");
+
+        assert_eq!(store.last_opened(), Some(second.id.clone()));
+        let fallback = store.default_vault().expect("default").expect("a vault");
+        assert_eq!(fallback.id, second.id);
+    }
+
+    #[test]
+    fn removing_rejects_invalid_id_and_missing_files() {
+        let (_dir, store) = store();
+        assert!(matches!(
+            store.remove("../../evil"),
+            Err(Error::InvalidVaultId(_))
+        ));
+
+        let manifest = create(&store, "No Db");
+        let manifest_path = store.manifest_path(&manifest.id).expect("manifest path");
+        assert!(matches!(
+            store.remove(&manifest.id),
+            Err(Error::Database(_))
+        ));
+        assert!(
+            manifest_path.exists(),
+            "manifest must remain when database file is missing"
+        );
+
+        let missing_manifest_id = "0123456789abcdef";
+        fs::write(
+            store.db_path(missing_manifest_id).expect("db path"),
+            b"orphan",
+        )
+        .expect("write orphan db");
+        assert!(matches!(
+            store.remove(missing_manifest_id),
+            Err(Error::Database(_))
+        ));
     }
 
     #[cfg(unix)]

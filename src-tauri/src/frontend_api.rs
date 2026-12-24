@@ -416,6 +416,93 @@ pub fn create_vault_cmd(
     })
 }
 
+/// Permanently delete a vault after verifying its master passphrase.
+///
+/// If the target vault is currently open, the session is closed before the
+/// database file is removed.
+#[tauri::command(async)]
+pub fn delete_vault_cmd(
+    app: tauri::AppHandle,
+    vault_id: String,
+    passphrase: SecretString,
+) -> IPCResult<()> {
+    let app_state = AppState::resolve(&app);
+    app_state.check_lockout()?;
+
+    let active_key = {
+        let session = app_state.session();
+        let active = session.as_ref().ok_or(Error::VaultLocked)?;
+        if active.manifest.id == vault_id {
+            Some(Arc::clone(&active.key))
+        } else {
+            None
+        }
+    };
+
+    let store = app_state.vault_store();
+    let manifest = store.load(&vault_id)?;
+
+    match verify_vault_passphrase(store, &manifest, &passphrase, active_key.as_deref()) {
+        Ok(()) => app_state.record_unlock_success(),
+        Err(err) => {
+            if matches!(err, Error::InvalidMasterKey)
+                && let Some(delay) = app_state.record_unlock_failure()
+            {
+                return Err(Error::TooManyAttempts(delay).into());
+            }
+            return Err(err.into());
+        }
+    }
+
+    let mut session = app_state.session();
+    let active = session.as_ref().ok_or(Error::VaultLocked)?;
+    if active.manifest.id == manifest.id {
+        *session = None;
+    }
+
+    remove_vault_and_keychain(store, &keychain::SystemKeychain, &manifest)?;
+    Ok(())
+}
+
+fn verify_vault_passphrase(
+    store: &VaultStore,
+    manifest: &VaultManifest,
+    passphrase: &SecretString,
+    active_key: Option<&DbKey>,
+) -> Result<()> {
+    let master_key =
+        MasterKey::from_passphrase(passphrase.expose_secret(), &manifest.salt, &manifest.kdf)?;
+    let db_key = DbKey::derive(&master_key, &manifest.salt)?;
+    if let Some(session_key) = active_key {
+        if db_key.as_bytes() != session_key.as_bytes() {
+            return Err(Error::InvalidMasterKey);
+        }
+        return Ok(());
+    }
+
+    let db_path = store.db_path(&manifest.id)?;
+    let database = Database::open(&db_path, &db_key)?;
+    drop(database);
+    Ok(())
+}
+
+fn remove_vault_and_keychain(
+    store: &VaultStore,
+    credentials: &dyn CredentialStore,
+    manifest: &VaultManifest,
+) -> Result<()> {
+    store.remove(&manifest.id)?;
+    if manifest.keychain_enabled
+        && let Err(err) = keychain::delete_db_key(credentials, &manifest.id)
+    {
+        eprintln!(
+            "delete_vault: failed to remove keychain entry for vault {}: {err}",
+            manifest.id
+        );
+    }
+    Ok(())
+}
+
 /// Report the current session state (locked/unlocked and vault metadata).
 #[tauri::command(async)]
 pub fn get_session_cmd(app: tauri::AppHandle) -> IPCResult<SessionInfo> {
@@ -773,5 +860,83 @@ mod tests {
 
         let err = expect_keychain_err(unlock_from_keychain(&store, &manifest, &credentials));
         assert!(matches!(err, Error::Keychain(_)));
+    }
+
+    #[test]
+    fn deleting_a_vault_verifies_passphrase_and_cleans_up_keychain() {
+        let (_dir, store) = store();
+        let (db, mut manifest, key) =
+            open_vault(&store, &passphrase(PASSPHRASE), None).expect("unlock");
+        drop(db);
+        store.set_last_opened(&manifest.id).expect("last opened");
+
+        manifest.keychain_enabled = true;
+        store.save(&manifest).expect("save");
+        let credentials = MemoryKeychain::new();
+        keychain::save_db_key(&credentials, &manifest.id, &key).expect("save keychain");
+
+        let wrong = verify_vault_passphrase(
+            &store,
+            &manifest,
+            &passphrase("wrong horse battery staple"),
+            None,
+        );
+        assert!(matches!(wrong, Err(Error::InvalidMasterKey)));
+        assert!(store.db_path(&manifest.id).expect("db path").exists());
+        assert!(store.load(&manifest.id).is_ok());
+
+        verify_vault_passphrase(&store, &manifest, &passphrase(PASSPHRASE), None)
+            .expect("correct passphrase");
+        remove_vault_and_keychain(&store, &credentials, &manifest).expect("remove");
+
+        assert!(!store.db_path(&manifest.id).expect("db path").exists());
+        assert!(store.load(&manifest.id).is_err());
+        assert_eq!(store.last_opened(), None);
+        assert!(
+            keychain::load_db_key(&credentials, &manifest.id)
+                .expect("load keychain")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn deleting_the_active_vault_verifies_against_session_key() {
+        let (_dir, store) = store();
+        let (db, manifest, key) =
+            open_vault(&store, &passphrase(PASSPHRASE), None).expect("unlock");
+
+        let wrong = verify_vault_passphrase(
+            &store,
+            &manifest,
+            &passphrase("wrong horse battery staple"),
+            Some(&key),
+        );
+        assert!(matches!(wrong, Err(Error::InvalidMasterKey)));
+
+        verify_vault_passphrase(&store, &manifest, &passphrase(PASSPHRASE), Some(&key))
+            .expect("active key matches");
+
+        drop(db);
+        let credentials = MemoryKeychain::new();
+        remove_vault_and_keychain(&store, &credentials, &manifest).expect("remove");
+        assert!(!store.db_path(&manifest.id).expect("db path").exists());
+        assert!(store.load(&manifest.id).is_err());
+    }
+
+    #[test]
+    fn deleting_a_vault_succeeds_even_when_keychain_is_unavailable() {
+        let (_dir, store) = store();
+        let (db, mut manifest, _key) =
+            open_vault(&store, &passphrase(PASSPHRASE), None).expect("unlock");
+        drop(db);
+
+        manifest.keychain_enabled = true;
+        store.save(&manifest).expect("save");
+        let credentials = MemoryKeychain::unavailable();
+
+        remove_vault_and_keychain(&store, &credentials, &manifest)
+            .expect("remove with unavailable keychain");
+        assert!(!store.db_path(&manifest.id).expect("db path").exists());
+        assert!(store.load(&manifest.id).is_err());
     }
 }

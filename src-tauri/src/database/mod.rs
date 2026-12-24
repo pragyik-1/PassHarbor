@@ -55,6 +55,18 @@ impl Database {
         }
     }
 
+    /// Remove an existing database file from disk.
+    pub fn remove(path: &Path) -> Result<()> {
+        if !path.exists() {
+            return Err(Error::Database(format!(
+                "Database file is missing: {}",
+                path.display()
+            )));
+        }
+        fs::remove_file(path)
+            .map_err(|e| Error::Database(format!("Failed to remove database file: {e}")))
+    }
+
     /// Open an existing encrypted database.
     ///
     /// A missing file is an error: silently creating a new database here

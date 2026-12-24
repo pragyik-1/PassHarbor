@@ -6,8 +6,8 @@ use crate::prelude::*;
 /// Service name used for every keychain item owned by this application.
 const KEYCHAIN_SERVICE: &str = "com.pragyik.passharbor";
 
-/// Account name prefix for per-vault database keys.
-const ACCOUNT_PREFIX: &str = "vault:";
+/// Vault name prefix for per-vault database keys.
+const VAULT_PREFIX: &str = "vault:";
 
 /// Magic bytes identifying a stored database key and its format version.
 const SECRET_MAGIC: &[u8; 4] = b"PHK1";
@@ -77,8 +77,8 @@ fn map_keyring_error(err: keyring::Error) -> Error {
     }
 }
 
-fn account_for(vault_id: &str) -> String {
-    format!("{ACCOUNT_PREFIX}{vault_id}")
+fn prefix_for(vault_id: &str) -> String {
+    format!("{VAULT_PREFIX}{vault_id}")
 }
 
 /// Serialize a database key into the versioned keychain payload.
@@ -114,12 +114,12 @@ pub fn ensure_available(store: &dyn CredentialStore) -> Result<()> {
 /// Store a vault's database key in the keychain.
 pub fn save_db_key(store: &dyn CredentialStore, vault_id: &str, key: &DbKey) -> Result<()> {
     let payload = encode_db_key(key);
-    store.set_secret(&account_for(vault_id), &payload)
+    store.set_secret(&prefix_for(vault_id), &payload)
 }
 
 /// Load a vault's database key. `None` means there is no keychain item.
 pub fn load_db_key(store: &dyn CredentialStore, vault_id: &str) -> Result<Option<DbKey>> {
-    match store.get_secret(&account_for(vault_id))? {
+    match store.get_secret(&prefix_for(vault_id))? {
         Some(payload) => Ok(Some(decode_db_key(&payload)?)),
         None => Ok(None),
     }
@@ -127,7 +127,7 @@ pub fn load_db_key(store: &dyn CredentialStore, vault_id: &str) -> Result<Option
 
 /// Delete a vault's database key. Deleting an absent item succeeds.
 pub fn delete_db_key(store: &dyn CredentialStore, vault_id: &str) -> Result<()> {
-    store.delete_secret(&account_for(vault_id))
+    store.delete_secret(&prefix_for(vault_id))
 }
 
 #[cfg(test)]

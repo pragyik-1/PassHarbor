@@ -27,6 +27,7 @@ pub fn run() {
             frontend_api::list_vaults_cmd,
             frontend_api::set_default_vault_cmd,
             frontend_api::create_vault_cmd,
+            frontend_api::delete_vault_cmd,
             frontend_api::add_entry_cmd,
             frontend_api::list_entries_cmd,
             frontend_api::query_entries_cmd,

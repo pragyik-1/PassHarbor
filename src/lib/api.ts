@@ -1,13 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
 
-/**
- * Typed wrappers around the Rust commands in `src-tauri/src/frontend_api.rs`.
- *
- * Tauri converts command arguments from Rust's `snake_case` to `camelCase`
- * on the JavaScript side, so `entry_id` is passed as `entryId`. Command
- * *payloads* keep their Rust field names.
- */
-
 export interface SessionInfo {
   unlocked: boolean
   vault_name: string | null
@@ -136,6 +128,11 @@ export async function setDefaultVault(vaultId: string): Promise<void> {
 /** Create a new vault with its own master passphrase. */
 export async function createVault(name: string, passphrase: string): Promise<VaultSummary> {
   return await invoke<VaultSummary>('create_vault_cmd', { name, passphrase })
+}
+
+/** Permanently delete a vault after verifying its master passphrase. */
+export async function deleteVault(vaultId: string, passphrase: string): Promise<void> {
+  await invoke<void>('delete_vault_cmd', { vaultId, passphrase })
 }
 
 /** Check the current session status without modifying state. */
