@@ -1,3 +1,7 @@
+:root .textarea {
+  border-radius: var(--round-md);
+}
+
 html,
 body {
   margin: 0;

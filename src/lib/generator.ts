@@ -1,7 +1,3 @@
-/**
- * Cryptographically secure, customizable password generator.
- */
-
 export interface PasswordGeneratorOptions {
   /** Total length of the generated password. Default: 20 */
   length?: number
@@ -178,7 +174,6 @@ export function generatePassword(options: PasswordGeneratorOptions = {}): string
     resultChars.push(fullPool[idx])
   }
 
-  // Fisher-Yates shuffle with cryptographic randomness
   for (let i = resultChars.length - 1; i > 0; i--) {
     const j = getRandomInt(i + 1)
     const temp = resultChars[i]

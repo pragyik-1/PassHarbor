@@ -87,9 +87,9 @@
     flex-shrink: 0;
   }
 
-  :global(.secret-btn) {
-    width: 2rem !important;
-    height: 2rem !important;
-    padding: 0 !important;
+  :global(.button.sm.secret-btn) {
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
   }
 </style>

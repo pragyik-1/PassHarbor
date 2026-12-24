@@ -4,9 +4,10 @@
 
   interface Props {
     iconSize?: number
+    class?: string
   }
 
-  let { iconSize = 18 }: Props = $props()
+  let { iconSize = 18, class: extraClass = '' }: Props = $props()
 
   const label = $derived(theme.value === 'dark' ? 'Switch to light theme' : 'Switch to dark theme')
 </script>
@@ -16,7 +17,7 @@
   variant="ghost"
   color="secondary"
   size="sm"
-  class="theme-toggle"
+  class="theme-toggle {extraClass}"
   aria-label={label}
   title={label}
   onclick={toggleTheme}

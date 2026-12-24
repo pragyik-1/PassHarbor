@@ -48,15 +48,17 @@
 
   const selectedVault = $derived(vaults.find((v) => v.id === selectedVaultId) ?? null)
 
-  const passphraseHelper = $derived(
-    vaults.length === 0
-      ? "If this is your first time here, this will be your master passphrase and it can't be recovered."
-      : manualLockPending
-        ? 'Vault locked. Enter your master passphrase to unlock it.'
-        : selectedVault?.keychain_enabled
-          ? 'Keychain unlock is enabled. Leave this empty and press Unlock to use it, or enter the master passphrase.'
-          : `Enter the master passphrase for ${selectedVault?.name ?? 'this vault'}.`,
-  )
+  const passphraseHelper = $derived.by(() => {
+    if (vaults.length === 0) {
+      return "If this is your first time here, this will be your master passphrase and it can't be recovered."
+    } else if (manualLockPending) {
+      return 'Vault locked. Enter your master passphrase to unlock it.'
+    } else if (selectedVault?.keychain_enabled) {
+      return 'Keychain unlock is enabled. Leave this empty and press Unlock to use it, or enter the master passphrase.'
+    } else {
+      return `Enter the master passphrase for ${selectedVault?.name ?? 'this vault'}.`
+    }
+  })
 
   async function tryKeychainUnlock(vaultId: string | null): Promise<boolean> {
     if (vaultId === null || busy) return false

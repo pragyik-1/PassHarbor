@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
-  import { Badge, Button } from '@hermitk/bluenite'
+  import { Badge, Button, Collapsible } from '@hermitk/bluenite'
   import {
     UserIcon,
     MailIcon,
@@ -9,11 +9,10 @@
     PencilIcon,
     TrashIcon,
     KeyRoundIcon,
-    ClockIcon,
     PlusIcon,
   } from 'lucide-svelte'
   import type { EntrySummary, EntryDetail } from '#lib/api.ts'
-  import { timeAgo, formatDateTime } from '#lib/time.ts'
+  import { formatDateTime } from '#lib/time.ts'
   import MetaRow from './MetaRow.svelte'
   import SecretField from './SecretField.svelte'
 
@@ -33,6 +32,7 @@
 
   let revealedCurrent = $state(false)
   let revealedHistory = $state<Set<number>>(new Set())
+  let historyOpen = $state(false)
   let copiedLabel = $state<string | null>(null)
   let copiedTimer: ReturnType<typeof setTimeout> | null = null
   let previousEntryId: number | null = null
@@ -40,6 +40,7 @@
   function resetSecrets() {
     revealedCurrent = false
     revealedHistory = new Set()
+    historyOpen = false
     copiedLabel = null
     if (copiedTimer) {
       clearTimeout(copiedTimer)
@@ -86,12 +87,19 @@
   }
 
   const sortedHistory = $derived(detail ? [...detail.history].reverse() : [])
+  const hasMetadata = $derived(
+    detail
+      ? Boolean(
+          detail.entry.username || detail.entry.email || detail.entry.url || detail.entry.note,
+        )
+      : false,
+  )
 </script>
 
 {#if !entry}
   <div class="empty-detail" aria-live="polite">
     <div class="empty-icon" aria-hidden="true">
-      <KeyRoundIcon size={28} />
+      <KeyRoundIcon size={26} />
     </div>
     <p class="empty-title">No entry selected</p>
     <p class="empty-sub">Select an entry from the list to view its details.</p>
@@ -105,170 +113,173 @@
   </div>
 {:else if detail}
   <article class="detail" aria-label={`Details for ${entry.name}`}>
-    <!-- Header -->
-    <header class="detail-header">
-      <div class="header-left">
-        <Badge variant="primary" size="sm">{detail.entry.kind}</Badge>
-        <h2 class="entry-name">{detail.entry.name}</h2>
-        <p class="updated-at">
-          <ClockIcon size={12} aria-hidden="true" />
-          Updated {timeAgo(detail.entry.updated_at)}
-        </p>
-      </div>
-      <div class="header-actions">
-        <Button
-          variant="ghost"
-          color="secondary"
-          size="sm"
-          class="icon-btn"
-          aria-label="Edit entry"
-          title="Edit entry"
-          onclick={onedit}
-        >
-          {#snippet icon()}
-            <PencilIcon size={15} />
-          {/snippet}
-        </Button>
-        <Button
-          variant="ghost"
-          color="danger"
-          size="sm"
-          class="icon-btn"
-          aria-label="Delete entry"
-          title="Delete entry"
-          onclick={ondelete}
-        >
-          {#snippet icon()}
-            <TrashIcon size={15} />
-          {/snippet}
-        </Button>
-      </div>
-    </header>
-
-    <!-- Metadata fields -->
-    <section class="meta-section" aria-label="Entry details">
-      <MetaRow
-        label="Username"
-        value={detail.entry.username}
-        copied={copiedLabel === 'Username'}
-        oncopy={() => copy(detail.entry.username ?? '', 'Username')}
-      >
-        {#snippet icon()}
-          <UserIcon size={14} />
-        {/snippet}
-      </MetaRow>
-
-      <MetaRow
-        label="Email"
-        value={detail.entry.email}
-        copied={copiedLabel === 'Email'}
-        oncopy={() => copy(detail.entry.email ?? '', 'Email')}
-      >
-        {#snippet icon()}
-          <MailIcon size={14} />
-        {/snippet}
-      </MetaRow>
-
-      <MetaRow
-        label="URL"
-        value={detail.entry.url}
-        mono
-        copied={copiedLabel === 'URL'}
-        oncopy={() => copy(detail.entry.url ?? '', 'URL')}
-      >
-        {#snippet icon()}
-          <GlobeIcon size={14} />
-        {/snippet}
-      </MetaRow>
-
-      {#if detail.entry.note}
-        <MetaRow label="Note" value={detail.entry.note} multiline>
-          {#snippet icon()}
-            <FileTextIcon size={14} />
-          {/snippet}
-        </MetaRow>
-      {/if}
-    </section>
-
-    <hr class="divider" />
-
-    <!-- Password section -->
-    <section class="pw-section" aria-label="Password">
-      <div class="section-title">
-        <KeyRoundIcon size={14} aria-hidden="true" />
-        Password
-      </div>
-
-      {#if detail.current_password !== null}
-        <div class="pw-row">
-          <SecretField
-            value={detail.current_password}
-            revealed={revealedCurrent}
-            copied={copiedLabel === 'Password'}
-            label="Password"
-            onreveal={() => (revealedCurrent = !revealedCurrent)}
-            oncopy={() => copy(detail.current_password ?? '', 'Password')}
-          />
+    <div class="detail-inner">
+      <!-- Header -->
+      <header class="detail-header">
+        <div class="header-left">
+          <Badge variant="primary" size="sm">{detail.entry.kind}</Badge>
+          <h2 class="entry-name">{detail.entry.name}</h2>
         </div>
-
-        <div class="pw-footer-actions">
-          <Button variant="ghost" color="secondary" size="sm" onclick={onchangepassword}>
-            Change password
-          </Button>
-        </div>
-      {:else}
-        <div class="no-pw">
-          <p class="no-pw-text">No password set for this entry.</p>
-          <Button size="sm" onclick={onaddpassword}>
+        <div class="header-actions">
+          <Button
+            variant="ghost"
+            color="secondary"
+            size="sm"
+            class="detail-icon-btn"
+            aria-label="Edit entry"
+            title="Edit entry"
+            onclick={onedit}
+          >
             {#snippet icon()}
-              <PlusIcon size={15} />
+              <PencilIcon size={15} />
             {/snippet}
-            Add password
+          </Button>
+          <Button
+            variant="ghost"
+            color="danger"
+            size="sm"
+            class="detail-icon-btn"
+            aria-label="Delete entry"
+            title="Delete entry"
+            onclick={ondelete}
+          >
+            {#snippet icon()}
+              <TrashIcon size={15} />
+            {/snippet}
           </Button>
         </div>
-      {/if}
-    </section>
+      </header>
 
-    <!-- Password history -->
-    {#if sortedHistory.length > 0}
-      <section class="history-section" aria-label="Password history">
-        <div class="section-title">
-          <ClockIcon size={14} aria-hidden="true" />
-          History
-          <span class="history-count" aria-label="{sortedHistory.length} versions">
-            {sortedHistory.length}
-          </span>
+      <!-- Password section -->
+      <section class="section" aria-label="Password">
+        <div class="section-head">
+          <h3 class="section-title">Password</h3>
+          {#if detail.current_password !== null}
+            <Button variant="outline" color="secondary" size="sm" onclick={onchangepassword}>
+              Change password
+            </Button>
+          {/if}
         </div>
 
-        <ol class="history-list" reversed>
-          {#each sortedHistory as pw (pw.id)}
-            <li class="history-item">
-              <div class="history-meta">
-                <span class="history-date">{formatDateTime(pw.created_at)}</span>
-              </div>
-              <div class="history-pw-row">
-                <SecretField
-                  compact
-                  value={pw.password}
-                  revealed={revealedHistory.has(pw.id)}
-                  copied={copiedLabel === `History ${pw.id}`}
-                  label="This password version"
-                  onreveal={() => toggleHistoryReveal(pw.id)}
-                  oncopy={() => copy(pw.password, `History ${pw.id}`)}
-                />
-              </div>
-            </li>
-          {/each}
-        </ol>
+        {#if detail.current_password !== null}
+          <div class="pw-box">
+            <SecretField
+              value={detail.current_password}
+              revealed={revealedCurrent}
+              copied={copiedLabel === 'Password'}
+              label="Password"
+              onreveal={() => (revealedCurrent = !revealedCurrent)}
+              oncopy={() => copy(detail.current_password ?? '', 'Password')}
+            />
+          </div>
+        {:else}
+          <div class="no-pw">
+            <p class="no-pw-text">No password saved yet.</p>
+            <Button size="sm" onclick={onaddpassword}>
+              {#snippet icon()}
+                <PlusIcon size={15} />
+              {/snippet}
+              Add password
+            </Button>
+          </div>
+        {/if}
       </section>
-    {/if}
 
-    <!-- Timestamps footer -->
-    <footer class="timestamps">
-      <span>Created {formatDateTime(detail.entry.created_at)}</span>
-      <span>·</span>
-      <span>Updated {formatDateTime(detail.entry.updated_at)}</span>
-    </footer>
+      <!-- Metadata fields -->
+      <section class="section" aria-label="Entry details">
+        <h3 class="section-title">Details</h3>
+        {#if hasMetadata}
+          <div class="meta-list">
+            {#if detail.entry.username}
+              <MetaRow
+                label="Username"
+                value={detail.entry.username}
+                copied={copiedLabel === 'Username'}
+                oncopy={() => copy(detail.entry.username ?? '', 'Username')}
+              >
+                {#snippet icon()}
+                  <UserIcon size={14} />
+                {/snippet}
+              </MetaRow>
+            {/if}
+
+            {#if detail.entry.email}
+              <MetaRow
+                label="Email"
+                value={detail.entry.email}
+                copied={copiedLabel === 'Email'}
+                oncopy={() => copy(detail.entry.email ?? '', 'Email')}
+              >
+                {#snippet icon()}
+                  <MailIcon size={14} />
+                {/snippet}
+              </MetaRow>
+            {/if}
+
+            {#if detail.entry.url}
+              <MetaRow
+                label="URL"
+                value={detail.entry.url}
+                mono
+                copied={copiedLabel === 'URL'}
+                oncopy={() => copy(detail.entry.url ?? '', 'URL')}
+              >
+                {#snippet icon()}
+                  <GlobeIcon size={14} />
+                {/snippet}
+              </MetaRow>
+            {/if}
+
+            {#if detail.entry.note}
+              <MetaRow label="Note" value={detail.entry.note} multiline>
+                {#snippet icon()}
+                  <FileTextIcon size={14} />
+                {/snippet}
+              </MetaRow>
+            {/if}
+          </div>
+        {:else}
+          <p class="empty-meta">No username, email, URL, or notes saved for this entry.</p>
+        {/if}
+      </section>
+
+      <!-- Password history -->
+      {#if sortedHistory.length > 0}
+        <section class="section" aria-label="Password history">
+          <Collapsible
+            bind:open={historyOpen}
+            title="Password history"
+            description="{sortedHistory.length} previous {sortedHistory.length === 1
+              ? 'version'
+              : 'versions'}"
+          >
+            <ol class="history-list" reversed>
+              {#each sortedHistory as pw (pw.id)}
+                <li class="history-item">
+                  <span class="history-date">{formatDateTime(pw.created_at)}</span>
+                  <SecretField
+                    compact
+                    value={pw.password}
+                    revealed={revealedHistory.has(pw.id)}
+                    copied={copiedLabel === `History ${pw.id}`}
+                    label="This password version"
+                    onreveal={() => toggleHistoryReveal(pw.id)}
+                    oncopy={() => copy(pw.password, `History ${pw.id}`)}
+                  />
+                </li>
+              {/each}
+            </ol>
+          </Collapsible>
+        </section>
+      {/if}
+
+      <!-- Timestamps footer -->
+      <footer class="timestamps">
+        <span>Created {formatDateTime(detail.entry.created_at)}</span>
+        <span aria-hidden="true">·</span>
+        <span>Updated {formatDateTime(detail.entry.updated_at)}</span>
+      </footer>
+    </div>
   </article>
 {/if}
 
@@ -292,10 +303,10 @@
     place-items: center;
     width: 3rem;
     height: 3rem;
-    border-radius: var(--round-lg);
-    background: color-mix(in srgb, var(--primary) 8%, transparent);
+    border-radius: var(--round-md);
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
     color: var(--primary);
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.25rem;
   }
 
   .empty-title {
@@ -311,7 +322,9 @@
   }
 
   .loading-detail {
-    padding: 1.25rem 1.5rem;
+    width: 100%;
+    padding: 1.5rem 2rem;
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     gap: 0.875rem;
@@ -325,8 +338,8 @@
   }
 
   .skeleton-header {
-    height: 1.25rem;
-    width: 60%;
+    height: 1.5rem;
+    width: 55%;
   }
 
   .skeleton-row {
@@ -358,11 +371,26 @@
   /* ── Detail article ──────────────────────────────────────── */
 
   .detail {
-    display: flex;
-    flex-direction: column;
     height: 100%;
     overflow-y: auto;
     scrollbar-width: thin;
+  }
+
+  .detail-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    min-height: 100%;
+    width: 100%;
+    padding: 1.5rem 2rem;
+    box-sizing: border-box;
+  }
+
+  @media (max-width: 759px) {
+    .loading-detail,
+    .detail-inner {
+      padding: 1.25rem;
+    }
   }
 
   /* ── Header ──────────────────────────────────────────────── */
@@ -371,110 +399,74 @@
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 0.75rem;
-    padding: 1.25rem 1.25rem 0;
-    flex-shrink: 0;
+    gap: 1rem;
+    padding-bottom: 1.25rem;
+    border-bottom: 1px solid var(--border);
   }
 
   .header-left {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.45rem;
     min-width: 0;
     flex: 1;
   }
 
   .entry-name {
-    margin: 0 0 0.3rem;
-    font-size: 1rem;
-    font-weight: 650;
-    letter-spacing: -0.015em;
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
     color: var(--text);
     word-break: break-word;
-    line-height: 1.3;
-  }
-
-  .updated-at {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--muted-text);
+    line-height: 1.25;
   }
 
   .header-actions {
     display: flex;
+    align-items: center;
     gap: 0.25rem;
     flex-shrink: 0;
   }
 
-  :global(.icon-btn) {
-    width: 2rem !important;
-    height: 2rem !important;
-    padding: 0 !important;
+  :global(.button.sm.detail-icon-btn) {
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
   }
 
-  /* ── Meta section ────────────────────────────────────────── */
+  /* ── Sections ────────────────────────────────────────────── */
 
-  .meta-section {
-    padding: 1rem 1.25rem 0;
+  .section {
     display: flex;
     flex-direction: column;
-    gap: 0.125rem;
+    gap: 0.625rem;
   }
 
-  /* ── Divider ─────────────────────────────────────────────── */
-
-  .divider {
-    border: none;
-    border-top: 1px solid var(--border);
-    margin: 1rem 1.25rem 0;
-  }
-
-  /* ── Password section ────────────────────────────────────── */
-
-  .pw-section {
-    padding: 1rem 1.25rem 0;
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
   }
 
   .section-title {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
+    margin: 0;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--muted-text);
-    margin-bottom: 0.625rem;
   }
 
-  .history-count {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 1.25rem;
-    height: 1.25rem;
-    padding: 0 0.3rem;
-    border-radius: 999px;
-    background: var(--surface-hover);
-    color: var(--secondary-text);
-    font-size: 0.7rem;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .pw-row {
+  .pw-box {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    background: var(--surface-hover);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: var(--round-md);
-    padding: 0.5rem 0.625rem;
-  }
-
-  .pw-footer-actions {
-    margin-top: 0.5rem;
-    display: flex;
-    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
   }
 
   .no-pw {
@@ -485,7 +477,7 @@
     padding: 0.75rem 0.875rem;
     border: 1px dashed var(--border);
     border-radius: var(--round-md);
-    background: color-mix(in srgb, var(--surface-hover) 50%, transparent);
+    background: var(--surface);
   }
 
   .no-pw-text {
@@ -494,11 +486,26 @@
     color: var(--secondary-text);
   }
 
-  /* ── History section ─────────────────────────────────────── */
+  /* ── Metadata list ───────────────────────────────────────── */
 
-  .history-section {
-    padding: 1rem 1.25rem 0;
+  .meta-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding: 0.375rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--round-md);
   }
+
+  .empty-meta {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--muted-text);
+    font-style: italic;
+  }
+
+  /* ── History list ────────────────────────────────────────── */
 
   .history-list {
     list-style: none;
@@ -506,35 +513,26 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.375rem;
+    gap: 0.625rem;
   }
 
   .history-item {
-    border: 1px solid var(--border);
-    border-radius: var(--round-md);
-    overflow: hidden;
-  }
-
-  .history-meta {
     display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.35rem 0.625rem;
-    background: var(--surface-hover);
+    flex-direction: column;
+    gap: 0.25rem;
+    padding-bottom: 0.625rem;
     border-bottom: 1px solid var(--border);
   }
 
-  .history-date {
-    font-size: 0.75rem;
-    color: var(--secondary-text);
-    font-variant-numeric: tabular-nums;
+  .history-item:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
   }
 
-  .history-pw-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.4rem 0.5rem 0.4rem 0.625rem;
+  .history-date {
+    font-size: 0.72rem;
+    color: var(--muted-text);
+    font-variant-numeric: tabular-nums;
   }
 
   /* ── Timestamps footer ───────────────────────────────────── */
@@ -543,8 +541,9 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 1rem 1.25rem 1.25rem;
+    padding-top: 1rem;
     margin-top: auto;
+    border-top: 1px solid var(--border);
     font-size: 0.72rem;
     color: var(--muted-text);
     font-variant-numeric: tabular-nums;

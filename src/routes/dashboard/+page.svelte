@@ -136,7 +136,13 @@
 
   async function loadDetail(id: number): Promise<void> {
     const nonce = ++detailNonce
-    detailLoading = true
+
+    // Prevent ui skeleton flash for fast-loading entries by delaying the loading state slightly
+    const detailLoadingTimeout = setTimeout(() => {
+      if (nonce === detailNonce) {
+        detailLoading = true
+      }
+    }, 300)
     detail = null
 
     try {
@@ -161,6 +167,7 @@
       })
     } finally {
       if (nonce === detailNonce) {
+        clearTimeout(detailLoadingTimeout)
         detailLoading = false
       }
     }
@@ -505,8 +512,7 @@
 <style>
   .workspace {
     display: grid;
-    /* List column gets min 320px up to 1fr; Detail column scales up to 720px in fullscreen (~2x of 350px) */
-    grid-template-columns: minmax(320px, 1fr) minmax(460px, 900px);
+    grid-template-columns: clamp(300px, 28vw, 440px) minmax(0, 1fr);
     height: 100%;
     overflow: hidden;
   }
@@ -540,7 +546,7 @@
   /* Medium windows (760px to 1099px): icon rail in sidebar */
   @media (max-width: 1099px) and (min-width: 760px) {
     .workspace {
-      grid-template-columns: minmax(280px, 1fr) minmax(380px, 1.25fr);
+      grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
     }
   }
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Modal, Button, Input } from '@hermitk/bluenite'
+  import { Alert, Button, Form, FormField, Input, Modal } from '@hermitk/bluenite'
   import { EyeIcon, EyeOffIcon, DicesIcon } from 'lucide-svelte'
   import DialogActions from './DialogActions.svelte'
   import { generatePassword } from '#lib/generator.ts'
@@ -44,24 +44,18 @@
     localError = ''
   }
 
-  function handleSubmit(e: SubmitEvent) {
-    e.preventDefault()
+  function handleSubmit() {
     localError = ''
 
-    const trimmed = password
-    if (!trimmed) {
+    if (!password) {
       localError = 'Password must not be empty.'
       return
     }
-    if (trimmed !== confirm) {
+    if (password !== confirm) {
       localError = 'Passwords do not match.'
       return
     }
-    onsubmit(trimmed)
-  }
-
-  function toggleVisibility() {
-    showPassword = !showPassword
+    onsubmit(password)
   }
 
   const displayError = $derived(localError || error)
@@ -73,24 +67,24 @@
     history.
   </p>
 
-  <form id="pw-form" onsubmit={handleSubmit}>
-    <div class="field">
-      <div class="field-head">
-        <label for="new-password">New password</label>
-        <div class="field-actions">
+  <Form id="pw-form" gap={0.875} onSubmit={handleSubmit}>
+    <div class="password-field">
+      <div class="password-head">
+        <label for="new-password" class="password-label">New password</label>
+        <div class="password-actions">
           <Button
             type="button"
             variant="ghost"
             color="secondary"
             size="sm"
-            class="action-icon-btn"
+            class="form-icon-btn"
             aria-label="Generate random password"
             title="Generate random password"
             disabled={busy}
             onclick={handleGeneratePassword}
           >
             {#snippet icon()}
-              <DicesIcon size={16} />
+              <DicesIcon size={15} />
             {/snippet}
           </Button>
           <Button
@@ -98,16 +92,16 @@
             variant="ghost"
             color="secondary"
             size="sm"
-            class="action-icon-btn"
+            class="form-icon-btn"
             aria-label={showPassword ? 'Hide password' : 'Show password'}
             aria-pressed={showPassword}
-            onclick={toggleVisibility}
+            onclick={() => (showPassword = !showPassword)}
           >
             {#snippet icon()}
               {#if showPassword}
-                <EyeOffIcon size={16} />
+                <EyeOffIcon size={15} />
               {:else}
-                <EyeIcon size={16} />
+                <EyeIcon size={15} />
               {/if}
             {/snippet}
           </Button>
@@ -124,8 +118,7 @@
       />
     </div>
 
-    <div class="field">
-      <label for="confirm-password">Confirm password</label>
+    <FormField label="Confirm password" for="confirm-password">
       <Input
         id="confirm-password"
         type={showPassword ? 'text' : 'password'}
@@ -135,12 +128,12 @@
         disabled={busy}
         class="mono-input"
       />
-    </div>
+    </FormField>
 
     {#if displayError}
-      <p class="error" role="alert">{displayError}</p>
+      <Alert variant="danger" description={displayError} />
     {/if}
-  </form>
+  </Form>
 
   {#snippet footer()}
     <DialogActions {busy} confirmLabel="Set password" submitForm="pw-form" {oncancel} />
@@ -149,7 +142,7 @@
 
 <style>
   .subtitle {
-    margin: 0 0 1.125rem;
+    margin: 0 0 1rem;
     font-size: 0.8125rem;
     color: var(--secondary-text);
     line-height: 1.5;
@@ -160,53 +153,38 @@
     font-weight: 600;
   }
 
-  form {
+  .password-field {
     display: flex;
     flex-direction: column;
-    gap: 0.875rem;
-  }
-
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
-
-  .field-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 1.5rem;
-  }
-
-  .field-actions {
-    display: flex;
-    align-items: center;
     gap: 0.25rem;
   }
 
-  label {
-    font-size: 0.8125rem;
-    font-weight: 500;
+  .password-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .password-label {
+    font-size: 0.875rem;
     color: var(--primary-text);
   }
 
-  :global(.action-icon-btn),
-  :global(.reveal-btn) {
-    width: 1.75rem !important;
-    height: 1.75rem !important;
-    padding: 0 !important;
+  .password-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.125rem;
   }
 
-  :global(.mono-input input) {
-    font-family: ui-monospace, 'Cascadia Code', 'Fira Mono', monospace;
+  :global(.button.sm.form-icon-btn) {
+    width: 1.875rem;
+    height: 1.875rem;
+    padding: 0;
+  }
+
+  :global(input.mono-input) {
+    font-family: var(--font-mono);
     font-size: 0.875rem;
     letter-spacing: 0.03em;
-  }
-
-  .error {
-    margin: 0;
-    font-size: 0.8125rem;
-    color: var(--danger);
   }
 </style>

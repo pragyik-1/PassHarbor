@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, Row } from '@hermitk/bluenite'
+  import { Button, FormActions } from '@hermitk/bluenite'
 
   interface Props {
     confirmLabel: string
@@ -24,13 +24,14 @@
   }: Props = $props()
 </script>
 
-<Row justify="end" gap={0.5} style="width: 100%">
-  <Button variant="ghost" color="secondary" disabled={busy} onclick={oncancel}>
+<FormActions align="end" divider={false} class="dialog-actions">
+  <Button variant="ghost" color="secondary" size="sm" disabled={busy} onclick={oncancel}>
     {cancelLabel}
   </Button>
   <Button
     type={submitForm ? 'submit' : 'button'}
     form={submitForm}
+    size="sm"
     loading={busy}
     disabled={busy || confirmDisabled}
     variant={danger ? 'outline' : undefined}
@@ -39,4 +40,10 @@
   >
     {confirmLabel}
   </Button>
-</Row>
+</FormActions>
+
+<style>
+  :global(.dialog-actions) {
+    width: 100%;
+  }
+</style>

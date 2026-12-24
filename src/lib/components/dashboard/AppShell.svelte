@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { Badge, Button } from '@hermitk/bluenite'
+  import { goto } from '$app/navigation'
+  import { Alert, Button, Sidebar } from '@hermitk/bluenite'
   import {
-    ShieldIcon,
+    FolderIcon,
     LockIcon,
     PlusIcon,
     ListIcon,
@@ -45,52 +46,54 @@
 </script>
 
 <div class="shell">
-  <aside class="sidebar" aria-label="Sidebar">
-    <!-- Brand -->
-    <div class="brand">
-      <BrandMark size="sm" />
-      <span class="brand-name">PassHarbor</span>
-    </div>
+  <Sidebar label="Sidebar" class="app-sidebar">
+    {#snippet header()}
+      <div class="sidebar-head">
+        <div class="brand">
+          <BrandMark size="sm" />
+          <span class="brand-name">PassHarbor</span>
+        </div>
 
-    <!-- Vault name -->
-    <div class="vault-label" title={vaultName}>
-      <Badge variant="primary" size="sm">Vault</Badge>
-      <span class="vault-name">{vaultName}</span>
-    </div>
+        <div class="vault-chip" title="Active vault: {vaultName}">
+          <FolderIcon size={13} aria-hidden="true" />
+          <span class="vault-name">{vaultName}</span>
+        </div>
 
-    <!-- New entry -->
-    <div class="sidebar-action">
-      <Button size="sm" class="new-btn" onclick={onnew}>
-        {#snippet icon()}
-          <PlusIcon size={15} />
-        {/snippet}
-        New entry
-      </Button>
-    </div>
+        <Button
+          size="sm"
+          class="sidebar-btn new-btn"
+          aria-label="New entry"
+          title="New entry (Ctrl+N)"
+          onclick={onnew}
+        >
+          {#snippet icon()}
+            <PlusIcon size={15} />
+          {/snippet}
+          <span class="btn-label">New entry</span>
+        </Button>
+      </div>
+    {/snippet}
 
-    <!-- Navigation -->
     <nav class="sidebar-nav" aria-label="Vault navigation">
-      <div class="nav-section-label">Library</div>
+      <div class="nav-section">
+        <div class="nav-section-label">Library</div>
+        <button
+          type="button"
+          class="nav-item"
+          class:active={kindFilter === null}
+          aria-label="All items — {totalCount} entries"
+          aria-current={kindFilter === null ? 'true' : undefined}
+          onclick={() => onfilterkind(null)}
+        >
+          <ListIcon size={15} aria-hidden="true" />
+          <span class="nav-label">All items</span>
+          <span class="nav-count" aria-hidden="true">{totalCount}</span>
+        </button>
 
-      <!-- All items — clears kind filter -->
-      <button
-        type="button"
-        class="nav-item"
-        class:active={kindFilter === null}
-        aria-label="All items — {totalCount} entries"
-        onclick={() => onfilterkind(null)}
-      >
-        <ListIcon size={15} aria-hidden="true" />
-        <span class="nav-label">All items</span>
-        <span class="nav-count" aria-hidden="true">{totalCount}</span>
-      </button>
-
-      {#if kindCounts.length > 0}
-        <div class="nav-section-label kinds-label">Kinds</div>
         {#each kindCounts as { kind, count } (kind)}
           {@const active = isKindActive(kind, kindFilter)}
           <button
-            class="nav-item kind-item"
+            class="nav-item"
             class:active
             type="button"
             aria-label="{kind} — {count}"
@@ -102,35 +105,53 @@
             <span class="nav-count" aria-hidden="true">{count}</span>
           </button>
         {/each}
-      {/if}
+      </div>
 
-      <div class="nav-section-label">Tools</div>
-      <button type="button" class="nav-item" onclick={ongenerator}>
-        <DicesIcon size={14} aria-hidden="true" />
-        <span class="nav-label">Password generator</span>
-      </button>
+      <div class="nav-section">
+        <div class="nav-section-label">Tools</div>
+        <button
+          type="button"
+          class="nav-item"
+          aria-label="Password generator"
+          title="Password generator"
+          onclick={ongenerator}
+        >
+          <DicesIcon size={14} aria-hidden="true" />
+          <span class="nav-label">Generator</span>
+        </button>
+      </div>
     </nav>
 
-    <!-- Footer -->
-    <footer class="sidebar-footer">
-      {#if lockError}
-        <p class="lock-error" role="alert">{lockError}</p>
-      {/if}
+    {#snippet footer()}
+      <div class="sidebar-foot">
+        {#if lockError}
+          <Alert variant="danger" description={lockError} class="lock-alert" />
+        {/if}
 
-      <!-- Settings link -->
-      <a href="/settings" class="settings-link" aria-label="Settings" title="Settings">
-        <SettingsIcon size={15} aria-hidden="true" />
-        <span class="settings-label">Settings</span>
-      </a>
+        <div class="utility-row">
+          <Button
+            variant="ghost"
+            color="secondary"
+            size="sm"
+            class="sidebar-btn settings-btn"
+            aria-label="Settings"
+            title="Settings"
+            onclick={() => goto('/settings')}
+          >
+            {#snippet icon()}
+              <SettingsIcon size={15} />
+            {/snippet}
+            <span class="btn-label">Settings</span>
+          </Button>
 
-      <div class="footer-actions">
-        <ThemeToggle iconSize={16} />
+          <ThemeToggle iconSize={15} class="sidebar-icon-btn" />
+        </div>
 
         <Button
           variant="outline"
           color="danger"
           size="sm"
-          class="lock-btn"
+          class="sidebar-btn lock-btn"
           loading={lockBusy}
           aria-label="Lock vault"
           title="Lock vault"
@@ -139,13 +160,12 @@
           {#snippet icon()}
             <LockIcon size={15} />
           {/snippet}
-          <span class="lock-label">Lock vault</span>
+          <span class="btn-label">Lock vault</span>
         </Button>
       </div>
-    </footer>
-  </aside>
+    {/snippet}
+  </Sidebar>
 
-  <!-- Main area -->
   <main class="main" id="main-content" tabindex="-1">
     {@render children()}
   </main>
@@ -154,53 +174,53 @@
 <style>
   .shell {
     display: grid;
-    grid-template-columns: 220px 1fr;
+    grid-template-columns: var(--app-sidebar-width, 232px) minmax(0, 1fr);
     height: 100dvh;
     overflow: hidden;
     background: var(--bg);
   }
 
-  .sidebar {
-    display: flex;
-    flex-direction: column;
+  :global(.sidebar.app-sidebar) {
+    --sidebar-width: 232px;
     height: 100dvh;
-    overflow: hidden;
-    background: var(--surface);
-    border-right: 1px solid var(--border);
-    flex-shrink: 0;
+    padding: 0.875rem 0.75rem;
+    gap: 0.875rem;
   }
 
-  /* Brand */
+  .sidebar-head {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+
   .brand {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
-    padding: 1rem 1rem 0.7rem;
-    flex-shrink: 0;
+    gap: 0.55rem;
+    padding: 0.125rem 0.25rem;
   }
 
   .brand-name {
-    font-size: 0.9rem;
+    font-size: 0.9375rem;
     font-weight: 700;
     letter-spacing: -0.02em;
     color: var(--text);
   }
 
-  /* Vault name */
-  .vault-label {
+  .vault-chip {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    margin: 0 0.625rem;
-    padding: 0.3rem 0.575rem;
-    border-radius: var(--round-md);
-    background: color-mix(in srgb, var(--primary) 7%, transparent);
-    border: 1px solid color-mix(in srgb, var(--primary) 15%, transparent);
-    overflow: hidden;
+    gap: 0.45rem;
+    min-width: 0;
+    padding: 0.35rem 0.55rem;
+    border-radius: var(--round-sm);
+    background: var(--surface-hover);
+    border: 1px solid var(--border);
+    color: var(--secondary-text);
   }
 
   .vault-name {
-    font-size: 0.775rem;
+    font-size: 0.78rem;
     font-weight: 600;
     color: var(--text);
     white-space: nowrap;
@@ -208,36 +228,39 @@
     text-overflow: ellipsis;
   }
 
-  /* New entry */
-  .sidebar-action {
-    padding: 0.625rem 0.625rem 0.2rem;
-    flex-shrink: 0;
+  /* Shared sizing for all sidebar action buttons */
+  :global(.button.sm.sidebar-btn) {
+    height: 2.125rem;
+    font-size: 0.8125rem;
+    padding: 0 0.625rem;
   }
 
-  :global(.new-btn) {
-    width: 100% !important;
-    justify-content: flex-start !important;
+  :global(.button.sm.new-btn),
+  :global(.button.sm.lock-btn) {
+    width: 100%;
+    justify-content: center;
   }
 
   /* Nav */
   .sidebar-nav {
-    flex: 1;
-    overflow-y: auto;
-    scrollbar-width: thin;
-    padding: 0.2rem 0.5rem 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+  }
+
+  .nav-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
   }
 
   .nav-section-label {
-    padding: 0.55rem 0.5rem 0.2rem;
-    font-size: 0.62rem;
+    padding: 0 0.5rem 0.25rem;
+    font-size: 0.65rem;
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--muted-text);
-  }
-
-  .kinds-label {
-    margin-top: 0.25rem;
   }
 
   .nav-item {
@@ -245,12 +268,14 @@
     align-items: center;
     gap: 0.5rem;
     width: 100%;
-    padding: 0.375rem 0.5rem;
-    border-radius: var(--round-md);
+    height: 2.125rem;
+    padding: 0 0.5rem;
+    border-radius: var(--round-sm);
     border: none;
     background: none;
     color: var(--secondary-text);
-    font-size: 0.8rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
     text-align: left;
     cursor: pointer;
     transition:
@@ -269,13 +294,9 @@
   }
 
   .nav-item.active {
-    background: color-mix(in srgb, var(--primary) 10%, transparent);
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
     color: var(--primary);
     font-weight: 600;
-  }
-
-  .kind-item {
-    cursor: pointer;
   }
 
   .nav-label {
@@ -286,83 +307,48 @@
   }
 
   .nav-count {
-    font-size: 0.7rem;
+    font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
     font-weight: 600;
     color: var(--muted-text);
     flex-shrink: 0;
   }
 
+  .nav-item.active .nav-count {
+    color: var(--primary);
+  }
+
   /* Footer */
-  .sidebar-footer {
-    flex-shrink: 0;
-    padding: 0.5rem 0.625rem 0.75rem;
-    border-top: 1px solid var(--border);
+  .sidebar-foot {
     display: flex;
     flex-direction: column;
+    gap: 0.45rem;
+    padding-top: 0.625rem;
+    border-top: 1px solid var(--border);
+  }
+
+  :global(.alert.lock-alert) {
+    padding: 0.45rem 0.6rem;
+    font-size: 0.75rem;
+  }
+
+  .utility-row {
+    display: flex;
+    align-items: center;
     gap: 0.375rem;
   }
 
-  .lock-error {
-    margin: 0;
-    font-size: 0.73rem;
-    color: var(--danger);
-    padding: 0.3rem 0.45rem;
-    background: color-mix(in srgb, var(--danger) 8%, transparent);
-    border-radius: var(--round-sm);
-  }
-
-  /* Settings link */
-  .settings-link {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.35rem 0.5rem;
-    border-radius: var(--round-md);
-    color: var(--secondary-text);
-    font-size: 0.8rem;
-    text-decoration: none;
-    transition:
-      background 110ms ease,
-      color 110ms ease;
-  }
-
-  .settings-link:hover {
-    background: var(--surface-hover);
-    color: var(--text);
-  }
-
-  .settings-link:focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: -2px;
-  }
-
-  .settings-label {
+  :global(.button.sm.settings-btn) {
     flex: 1;
+    min-width: 0;
+    justify-content: flex-start;
   }
 
-  .footer-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-  }
-
-  :global(.theme-toggle) {
-    width: 2rem !important;
-    height: 2rem !important;
-    padding: 0 !important;
+  :global(.button.sm.sidebar-icon-btn) {
+    width: 2.125rem;
+    height: 2.125rem;
+    padding: 0;
     flex-shrink: 0;
-    border-radius: 999px !important;
-  }
-
-  :global(.lock-btn) {
-    flex: 1;
-    justify-content: flex-start !important;
-    font-size: 0.8rem !important;
-  }
-
-  .lock-label {
-    font-size: 0.8rem;
   }
 
   .main {
@@ -377,75 +363,101 @@
   /* Icon rail at 760–1099px */
   @media (max-width: 1099px) and (min-width: 760px) {
     .shell {
-      grid-template-columns: 64px 1fr;
+      --app-sidebar-width: 64px;
+    }
+
+    :global(.sidebar.app-sidebar) {
+      --sidebar-width: 64px;
+      padding: 0.75rem 0.5rem;
+      align-items: center;
     }
 
     .brand-name,
-    .vault-label,
-    .sidebar-action,
+    .vault-chip,
     .nav-section-label,
     .nav-count,
     .nav-label,
-    .lock-label,
-    .settings-label,
-    .lock-error {
+    .btn-label,
+    :global(.alert.lock-alert) {
       display: none;
+    }
+
+    .sidebar-head {
+      align-items: center;
     }
 
     .brand {
       justify-content: center;
-      padding: 0.875rem 0.5rem 0.625rem;
+      padding: 0.125rem 0;
     }
 
     .sidebar-nav {
-      padding: 0.25rem 0.375rem;
+      align-items: center;
+      width: 100%;
+    }
+
+    .nav-section {
+      align-items: center;
+      width: 100%;
     }
 
     .nav-item {
+      width: 2.125rem;
+      padding: 0;
       justify-content: center;
-      padding: 0.45rem;
     }
 
-    .sidebar-footer {
+    .sidebar-foot {
       align-items: center;
-      padding: 0.5rem 0.375rem;
-      gap: 0.25rem;
+      width: 100%;
     }
 
-    .settings-link {
-      justify-content: center;
-      padding: 0.45rem;
-    }
-
-    .footer-actions {
+    .utility-row {
       flex-direction: column;
+      width: 100%;
+      align-items: center;
     }
 
-    :global(.lock-btn) {
-      flex: unset !important;
-      width: 2rem !important;
-      height: 2rem !important;
-      padding: 0 !important;
-      justify-content: center !important;
+    :global(.button.sm.new-btn),
+    :global(.button.sm.settings-btn),
+    :global(.button.sm.lock-btn) {
+      width: 2.125rem;
+      padding: 0;
+      justify-content: center;
     }
   }
 
-  /* Single pane below 760px */
+  /* Compact top bar below 760px */
   @media (max-width: 759px) {
     .shell {
       grid-template-columns: 1fr;
-      grid-template-rows: auto 1fr;
+      grid-template-rows: auto minmax(0, 1fr);
     }
 
-    .sidebar {
+    :global(.sidebar.app-sidebar) {
+      --sidebar-width: 100%;
+      width: 100%;
       height: auto;
+      flex: 0 0 auto;
       flex-direction: row;
       align-items: center;
+      justify-content: space-between;
       border-right: none;
       border-bottom: 1px solid var(--border);
       padding: 0.5rem 0.75rem;
       gap: 0.5rem;
-      flex-wrap: wrap;
+    }
+
+    :global(.sidebar.app-sidebar .sidebar-content) {
+      display: none;
+    }
+
+    .sidebar-head {
+      flex-direction: row;
+      align-items: center;
+      gap: 0.5rem;
+      min-width: 0;
+      flex: 1;
     }
 
     .brand {
@@ -453,60 +465,41 @@
       flex-shrink: 0;
     }
 
-    .vault-label {
-      margin: 0;
+    .vault-chip {
+      min-width: 0;
       flex-shrink: 1;
     }
 
-    .sidebar-action {
-      padding: 0;
+    .sidebar-foot {
+      flex-direction: row;
+      align-items: center;
+      padding-top: 0;
+      border-top: none;
+      gap: 0.375rem;
       flex-shrink: 0;
     }
 
-    :global(.new-btn) {
-      width: auto !important;
+    .utility-row {
+      gap: 0.375rem;
     }
 
-    .sidebar-nav,
-    .nav-section-label,
-    .kinds-label {
+    .btn-label,
+    :global(.alert.lock-alert) {
       display: none;
     }
 
-    .sidebar-footer {
-      margin-left: auto;
+    :global(.button.sm.new-btn),
+    :global(.button.sm.settings-btn),
+    :global(.button.sm.lock-btn) {
+      width: 2.125rem;
       padding: 0;
-      border-top: none;
-      flex-direction: row;
-      gap: 0.25rem;
-    }
-
-    .settings-link {
-      padding: 0.35rem;
-    }
-
-    .settings-label,
-    .lock-label {
-      display: none;
-    }
-
-    :global(.lock-btn) {
-      flex: unset !important;
-      width: 2rem !important;
-      height: 2rem !important;
-      padding: 0 !important;
-      justify-content: center !important;
-    }
-
-    .lock-error {
-      display: none;
+      justify-content: center;
+      flex: 0 0 auto;
     }
 
     .main {
       height: 100%;
-      flex: 1;
       min-height: 0;
-      overflow: hidden;
     }
   }
 </style>

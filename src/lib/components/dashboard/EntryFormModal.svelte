@@ -1,8 +1,21 @@
 <script lang="ts">
-  import { Modal, Button, Input, Textarea, Select } from '@hermitk/bluenite'
+  import {
+    Alert,
+    Button,
+    Form,
+    FormField,
+    FormRow,
+    Input,
+    Modal,
+    Select,
+    Textarea,
+  } from '@hermitk/bluenite'
   import type { SelectOption } from '@hermitk/bluenite'
   import { DicesIcon, EyeIcon, EyeOffIcon } from 'lucide-svelte'
   import type { Entry, NewEntry, UpdateEntry } from '#lib/api.ts'
+  import { DEFAULT_KINDS, mergeKinds } from '#lib/kinds.ts'
+  import { generatePassword } from '#lib/generator.ts'
+  import DialogActions from './DialogActions.svelte'
 
   type Mode = 'create' | 'edit'
 
@@ -34,9 +47,6 @@
 
   const MAX_KIND = 64
   const MAX_NAME = 512
-
-  import { DEFAULT_KINDS, mergeKinds } from '#lib/kinds.ts'
-  import { generatePassword } from '#lib/generator.ts'
 
   let kind = $state('login')
 
@@ -84,8 +94,7 @@
     return trimmed === '' ? null : trimmed
   }
 
-  function handleSubmit(e: SubmitEvent) {
-    e.preventDefault()
+  function handleSubmit() {
     localError = ''
 
     const trimmedKind = kind.trim()
@@ -135,10 +144,9 @@
 </script>
 
 <Modal bind:open size="md" {title} onClose={oncancel} closeOnBackdropClick={!busy}>
-  <form id="entry-form" onsubmit={handleSubmit} novalidate>
-    <div class="row-2">
-      <div class="field">
-        <label for="entry-kind">Kind <span class="req" aria-hidden="true">*</span></label>
+  <Form id="entry-form" gap={0.875} onSubmit={handleSubmit} novalidate>
+    <FormRow columns={2} gap={0.75}>
+      <FormField label="Kind" for="entry-kind" required>
         <Select
           id="entry-kind"
           bind:value={kind}
@@ -146,10 +154,9 @@
           placeholder="Select a kind…"
           disabled={busy}
         />
-      </div>
+      </FormField>
 
-      <div class="field">
-        <label for="entry-name">Name <span class="req" aria-hidden="true">*</span></label>
+      <FormField label="Name" for="entry-name" required>
         <Input
           id="entry-name"
           bind:value={name}
@@ -157,12 +164,11 @@
           disabled={busy}
           maxlength={MAX_NAME}
         />
-      </div>
-    </div>
+      </FormField>
+    </FormRow>
 
-    <div class="row-2">
-      <div class="field">
-        <label for="entry-username">Username</label>
+    <FormRow columns={2} gap={0.75}>
+      <FormField label="Username" for="entry-username">
         <Input
           id="entry-username"
           bind:value={username}
@@ -170,10 +176,9 @@
           autocomplete="off"
           disabled={busy}
         />
-      </div>
+      </FormField>
 
-      <div class="field">
-        <label for="entry-email">Email</label>
+      <FormField label="Email" for="entry-email">
         <Input
           id="entry-email"
           type="email"
@@ -182,11 +187,10 @@
           autocomplete="off"
           disabled={busy}
         />
-      </div>
-    </div>
+      </FormField>
+    </FormRow>
 
-    <div class="field">
-      <label for="entry-url">URL</label>
+    <FormField label="URL" for="entry-url">
       <Input
         id="entry-url"
         bind:value={url}
@@ -194,10 +198,9 @@
         autocomplete="off"
         disabled={busy}
       />
-    </div>
+    </FormField>
 
-    <div class="field">
-      <label for="entry-note">Note</label>
+    <FormField label="Note" for="entry-note">
       <Textarea
         id="entry-note"
         bind:value={note}
@@ -205,25 +208,29 @@
         rows={3}
         disabled={busy}
       />
-    </div>
+    </FormField>
 
     {#if mode === 'create'}
-      <div class="field">
-        <div class="field-head">
-          <label for="entry-password">Initial password</label>
-          <div>
+      <div class="password-field">
+        <div class="password-head">
+          <label for="entry-password" class="password-label">Initial password</label>
+          <div class="password-actions">
             <Button
               type="button"
               variant="ghost"
               color="secondary"
               size="sm"
+              class="form-icon-btn"
+              aria-label="Generate random password"
+              title="Generate random password"
+              disabled={busy}
               onclick={() => {
                 password = generatePassword()
+                showPassword = true
               }}
-              title="Generate random password"
             >
               {#snippet icon()}
-                <DicesIcon size={16} />
+                <DicesIcon size={15} />
               {/snippet}
             </Button>
             <Button
@@ -231,16 +238,16 @@
               variant="ghost"
               color="secondary"
               size="sm"
-              class="reveal-btn"
+              class="form-icon-btn"
               aria-label={showPassword ? 'Hide password' : 'Show password'}
               aria-pressed={showPassword}
               onclick={() => (showPassword = !showPassword)}
             >
               {#snippet icon()}
                 {#if showPassword}
-                  <EyeOffIcon size={16} />
+                  <EyeOffIcon size={15} />
                 {:else}
-                  <EyeIcon size={16} />
+                  <EyeIcon size={15} />
                 {/if}
               {/snippet}
             </Button>
@@ -258,78 +265,58 @@
       </div>
     {:else}
       <p class="pw-note">
-        To change the password, use the "Change password" action in the detail panel after saving.
+        Use "Change password" in the detail panel to update this entry's password.
       </p>
     {/if}
 
     {#if displayError}
-      <p class="error" role="alert">{displayError}</p>
+      <Alert variant="danger" description={displayError} />
     {/if}
-  </form>
+  </Form>
 
   {#snippet footer()}
-    <div class="actions">
-      <Button variant="ghost" color="secondary" size="sm" disabled={busy} onclick={oncancel}>
-        Cancel
-      </Button>
-      <Button type="submit" form="entry-form" size="sm" loading={busy}>
-        {mode === 'create' ? 'Add entry' : 'Save changes'}
-      </Button>
-    </div>
+    <DialogActions
+      {busy}
+      confirmLabel={mode === 'create' ? 'Add entry' : 'Save changes'}
+      cancelLabel="Cancel"
+      {oncancel}
+      submitForm="entry-form"
+    />
   {/snippet}
 </Modal>
 
 <style>
-  form {
+  .password-field {
     display: flex;
     flex-direction: column;
-    gap: 0.875rem;
+    gap: 0.25rem;
   }
 
-  .row-2 {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.75rem;
-  }
-
-  @media (max-width: 520px) {
-    .row-2 {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-  }
-
-  .field-head {
+  .password-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-height: 1.5rem;
   }
 
-  label {
-    font-size: 0.8125rem;
-    font-weight: 500;
+  .password-label {
+    font-size: 0.875rem;
     color: var(--primary-text);
   }
 
-  .req {
-    color: var(--danger);
-    margin-left: 1px;
+  .password-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.125rem;
   }
 
-  :global(.reveal-btn) {
-    width: 1.75rem !important;
-    height: 1.75rem !important;
-    padding: 0 !important;
+  :global(.button.sm.form-icon-btn) {
+    width: 1.875rem;
+    height: 1.875rem;
+    padding: 0;
   }
 
-  :global(.mono-input input) {
-    font-family: ui-monospace, 'Cascadia Code', 'Fira Mono', monospace;
+  :global(input.mono-input) {
+    font-family: var(--font-mono);
     font-size: 0.875rem;
     letter-spacing: 0.03em;
   }
@@ -339,17 +326,5 @@
     font-size: 0.8rem;
     color: var(--muted-text);
     font-style: italic;
-  }
-
-  .error {
-    margin: 0;
-    font-size: 0.8125rem;
-    color: var(--danger);
-  }
-
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.5rem;
   }
 </style>

@@ -1,10 +1,3 @@
-/**
- * Time formatting helpers for the vault dashboard.
- *
- * All timestamps from the backend are unix seconds (i64). Convert with
- * `new Date(seconds * 1000)` before using JS Date APIs.
- */
-
 const MINUTE = 60
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR

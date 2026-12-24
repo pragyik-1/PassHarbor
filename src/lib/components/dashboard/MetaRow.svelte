@@ -114,12 +114,12 @@
     white-space: pre-wrap;
   }
 
-  :global(.copy-btn) {
-    width: 1.75rem !important;
-    height: 1.75rem !important;
-    padding: 0 !important;
+  :global(.button.sm.copy-btn) {
+    width: 1.875rem;
+    height: 1.875rem;
+    padding: 0;
     flex-shrink: 0;
     align-self: flex-start;
-    margin-top: 0.2rem;
+    margin-top: 0.15rem;
   }
 </style>

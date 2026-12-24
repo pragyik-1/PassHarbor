@@ -96,7 +96,7 @@
   </form>
 
   {#snippet footer()}
-    <Row justify="end" gap={0.75} style="width: 100%">
+    <Row justify="end" gap={0.75} class="footer-row">
       <Button
         type="button"
         variant="ghost"
@@ -132,5 +132,9 @@
     margin: 0;
     font-size: 0.8125rem;
     color: var(--danger);
+  }
+
+  :global(.footer-row) {
+    width: 100%;
   }
 </style>
